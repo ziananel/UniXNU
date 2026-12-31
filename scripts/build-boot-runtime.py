@@ -513,6 +513,23 @@ def build_power_bridge_runtime(addon, work, out, target='macos27', pagesize=None
     return staged, report
 
 
+def build_sep_verifier_runtime(addon, work, out, target='macos27', pagesize=None):
+    """Build and stage the root-only org.unixnu.sep-verifier LaunchDaemon into the macOS runtime addon."""
+    if target != 'macos27' or addon is None:
+        raise ValueError('sep-verifier service requires a macOS runtime addon')
+    pagesize = resolve_pagesize({'page_size': pagesize} if pagesize is not None else None)
+    sep_ver = work / 'sep-verifier'
+    script('sep-verifier/build.py', sep_ver, target, '--pagesize', str(pagesize))
+    report = json.loads((sep_ver / 'report.json').read_text())
+    candidate = work / 'sep-verifier-addon.bin'
+    script('addon-add-dir.py', addon, candidate, 'bin', sep_ver / 'bin',
+           'Library/LaunchDaemons', sep_ver / 'daemons')
+    staged = out / 'sep-verifier-addon.bin'
+    candidate.replace(staged)
+    (out / 'sep-verifier.json').write_bytes((sep_ver / 'report.json').read_bytes())
+    return staged, report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--request', type=Path, required=True)
@@ -714,6 +731,7 @@ def main():
         airdrop_report = None
         corefp_report = None
         power_bridge_report = None
+        sep_verifier_report = None
         if request.get('target') == 'macos27' and addon is not None:
             # macOS: the stand-in the kernel runs in place of a daemon on its deny-exec list (scripts/absent-service), at
             # /private/var/ngpu/bin/unixnu-absentd; its hash joins the owner trust with the addon's other executables.
@@ -772,6 +790,9 @@ def main():
             # macOS: event-driven Low/High Power Mode bridge daemon (/private/var/ngpu/bin/unixnu-power-bridge) + LaunchDaemon.
             if request.get('power_bridge', True):
                 addon, power_bridge_report = build_power_bridge_runtime(addon, work, out, request['target'], pagesize=pagesize)
+            # macOS: root daemon that pushes the OD PBKDF2 verifier into the MinimalAppleSEP keybag 3 (/private/var/ngpu/bin/sep-verifier).
+            if request.get('sep_verifier', False):
+                addon, sep_verifier_report = build_sep_verifier_runtime(addon, work, out, request['target'], pagesize=pagesize)
             # macOS: .skipbuddy in the Data volume's user template (/Library/User Template/Non_localized, which createhomedir copies
             # into every new home). A new account's first login otherwise runs Setup Assistant's MiniBuddy (MiniLauncherPlugin sets
             # MiniBuddyLaunch unless the home holds .skipbuddy), which keeps loginwindow from starting the Dock and Finder; this
@@ -859,6 +880,7 @@ def main():
                                   or absent_report is not None or music_report is not None or ids_report is not None
                                   or airdrop_report is not None or corefp_report is not None
                                   or power_bridge_report is not None
+                                  or sep_verifier_report is not None
                                   or request.get('fingerprint')):
             # Keep every original module intact. Append only absent hashes;
             # rebuilding from a previously integrated addon stays idempotent.
