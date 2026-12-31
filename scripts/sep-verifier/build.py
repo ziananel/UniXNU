@@ -43,7 +43,8 @@ def main() -> None:
     binary = out / "bin" / BINARY
 
     cmd = [
-        "xcrun", "--sdk", "macosx", "clang",
+        "xcrun", "--sdk", "macosx", "clang++",
+        "-std=c++17",
         "-isysroot", sdk,
         "-fobjc-arc", "-fstack-protector-strong",
         "-Wall", "-Wextra", "-Werror", "-Wl,-fatal_warnings",
