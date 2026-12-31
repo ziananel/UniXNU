@@ -135,22 +135,20 @@ static int pushVerifier(io_connect_t connect, NSDictionary *pbkdf2) {
     memcpy(req.salt, [pbkdf2[@"salt"] bytes], req.saltLen);
     memcpy(req.expectedHash, [pbkdf2[@"hash"] bytes], req.hashLen);
 
-    kern_return_t kr = IOConnectCallExternalMethod(
+    kern_return_t kr = IOConnectCallStructMethod(
         connect, kMinimalSepSelSetPbkdf2Verifier,
-        NULL, 0,
         &req, sizeof(req),
         NULL, NULL);
     return (kr == KERN_SUCCESS) ? kMinimalSepStatusSuccess : kMinimalSepStatusUnsupported;
 }
 
 static int readState(io_connect_t connect, MinimalSepKeybagState *outState) {
-    uint64_t scalarIn = (uint64_t)(int64_t)kMinimalSepKeybagSession;
+    int32_t handle = kMinimalSepKeybagSession;
     memset(outState, 0, sizeof(*outState));
     size_t outSize = sizeof(*outState);
-    kern_return_t kr = IOConnectCallExternalMethod(
+    kern_return_t kr = IOConnectCallStructMethod(
         connect, kMinimalSepSelGetKeybagState,
-        &scalarIn, 1,
-        NULL, 0,
+        &handle, sizeof(handle),
         outState, &outSize);
     return (kr == KERN_SUCCESS) ? kMinimalSepStatusSuccess : kMinimalSepStatusUnsupported;
 }
@@ -159,7 +157,7 @@ static int readState(io_connect_t connect, MinimalSepKeybagState *outState) {
 // Main
 // ---------------------------------------------------------------------------
 
-int main(int argc, const char *argv[]) {
+int main(void) {
     @autoreleasepool {
         NSString *user = firstLocalUser();
         if (!user) {
